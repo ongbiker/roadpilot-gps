@@ -25,6 +25,13 @@ button.red{background:var(--red)}
 #vehicle{display:flex;gap:6px;padding:0 6px 6px;flex-wrap:wrap;align-items:center}
 #vehicle select,#vehicle input{background:#0f172a;color:var(--text);border:1px solid #334155;border-radius:8px;padding:6px;font-size:13px}
 #vehicle input{width:64px}
+#avoidwrap{position:relative}
+#avoidbtn{font-size:13px;padding:6px 10px;border-radius:8px}
+#avoidmenu{display:none;position:absolute;top:100%;left:0;margin-top:4px;z-index:10;padding:6px;min-width:160px;background:#0f172a;border:1px solid #334155}
+#avoidmenu.open{display:block}
+#avoidmenu label{display:flex;align-items:center;gap:10px;padding:10px;font-size:15px;cursor:pointer;border-radius:8px}
+#avoidmenu label:hover{background:#1e293b}
+#avoidmenu input{width:20px;height:20px;accent-color:#2563eb}
 #places{display:flex;gap:6px;padding:0 6px 8px;flex-wrap:wrap}
 .chip{background:#334155;border-radius:16px;padding:6px 12px;font-size:13px;cursor:pointer;display:inline-flex;gap:8px;align-items:center;max-width:180px}
 .chip span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -83,7 +90,14 @@ button.red{background:var(--red)}
   <div id="vehicle">
     <select id="costing"><option value="auto">🚗 Car</option><option value="motorcycle">🏍 Motorbike</option><option value="truck">🚚 Truck</option><option value="bicycle">🚲 Bike</option></select>
     <span id="truckopts" style="display:none">H<input id="th" type="number" step="0.1" value="4" title="height m"> W<input id="tw" type="number" step="0.5" value="18" title="weight t"> L<input id="tl" type="number" step="0.5" value="12" title="length m"></span>
-    <select id="avoid"><option value="">Fastest</option><option value="highways">Avoid highways</option><option value="tolls">Avoid tolls</option><option value="ferries">Avoid ferries</option></select>
+    <div id="avoidwrap">
+      <button class="alt" id="avoidbtn" type="button">Avoid: none ▾</button>
+      <div id="avoidmenu" class="panel">
+        <label><input type="checkbox" value="highways"> Highways</label>
+        <label><input type="checkbox" value="tolls"> Tolls</label>
+        <label><input type="checkbox" value="ferries"> Ferries</label>
+      </div>
+    </div>
     <select id="units"><option value="kilometers">km</option><option value="miles">mi</option></select>
     <button class="alt" id="theme">🌓</button>
     <button class="alt" id="cfg" title="Settings">⚙</button>
@@ -111,7 +125,7 @@ button.red{background:var(--red)}
   <div id="rsum"></div>
   <div id="alts"></div>
   <div class="btns"><button class="alt" id="favbtn">⭐ Save</button><button class="alt" id="homebtn">🏠 Set home</button><button class="alt" id="workbtn">💼 Set work</button></div>
-  <div class="btns"><button id="start">Start navigation</button><button class="alt" id="cancel">Cancel</button></div>
+  <div class="btns"><button id="start">Start navigation</button><button class="alt" id="simstart">▶ Simulate</button><button class="alt" id="cancel">Cancel</button></div>
 </div>
 
 <div id="bottom" class="panel">
@@ -289,8 +303,8 @@ async function requestRoute(preview){
   const body={ locations:[{lat:from.lat,lon:from.lon},{lat:dest.lat,lon:dest.lon}], costing,
     directions_options:{units:'kilometers',language:'en-US'}, costing_options:{} };
   if(preview) body.alternates=2;
-  const avoid=$('avoid').value, co={};
-  if(avoid==='highways') co.use_highways=0; if(avoid==='tolls') co.use_tolls=0; if(avoid==='ferries') co.use_ferry=0;
+  const avoid=getAvoid(), co={};
+  if(avoid.includes('highways')) co.use_highways=0; if(avoid.includes('tolls')) co.use_tolls=0; if(avoid.includes('ferries')) co.use_ferry=0;
   if(costing==='truck'){ co.height=+$('th').value; co.weight=+$('tw').value; co.length=+$('tl').value; }
   if(costing==='motorcycle'){ co.use_trails=0.5; }
   if(costing!=='bicycle') body.costing_options[costing]=co;
@@ -354,13 +368,30 @@ function renderLanes(lanes){
     d.textContent=LANE_GLYPH[ind]||'⬆'; el.appendChild(d); });
   el.style.display='flex';
 }
-['costing','avoid','units'].forEach(id=>$(id).addEventListener('change',()=>{
+// "Avoid" tick boxes (any combination of highways / tolls / ferries)
+const avoidBoxes=()=>[...document.querySelectorAll('#avoidmenu input')];
+const getAvoid=()=>avoidBoxes().filter(b=>b.checked).map(b=>b.value);
+function updateAvoidLabel(){ const a=getAvoid(); $('avoidbtn').textContent=(a.length?'Avoid: '+a.join(', '):'Avoid: none')+' ▾'; }
+function savePrefs(){ store.set('prefs',{costing:$('costing').value,units:$('units').value,avoid:getAvoid()}); }
+$('avoidbtn').onclick=e=>{ e.stopPropagation(); $('avoidmenu').classList.toggle('open'); };
+$('avoidmenu').onclick=e=>e.stopPropagation();
+document.addEventListener('click',()=>$('avoidmenu').classList.remove('open'));
+avoidBoxes().forEach(b=>b.addEventListener('change',()=>{ updateAvoidLabel(); savePrefs(); if(dest&&!navigating) requestRoute(true); }));
+['costing','units'].forEach(id=>$(id).addEventListener('change',()=>{
   $('truckopts').style.display=$('costing').value==='truck'?'inline':'none';
-  store.set('prefs',{costing:$('costing').value,avoid:$('avoid').value,units:$('units').value});
+  savePrefs();
   $('spdu').textContent=miles()?'mph':'km/h';
   if(dest&&!navigating) requestRoute(true);
 }));
-const prefs=store.get('prefs',null); if(prefs){ for(const k in prefs) $(k).value=prefs[k]; $('truckopts').style.display=$('costing').value==='truck'?'inline':'none'; $('spdu').textContent=miles()?'mph':'km/h'; }
+const prefs=store.get('prefs',null);
+if(prefs){
+  if(prefs.costing) $('costing').value=prefs.costing;
+  if(prefs.units) $('units').value=prefs.units;
+  const av=Array.isArray(prefs.avoid)?prefs.avoid:(prefs.avoid?[prefs.avoid]:[]);  // old saved value was a single string
+  avoidBoxes().forEach(b=>b.checked=av.includes(b.value));
+  $('truckopts').style.display=$('costing').value==='truck'?'inline':'none'; $('spdu').textContent=miles()?'mph':'km/h';
+}
+updateAvoidLabel();
 
 // ---------- navigation ----------
 const ARROWS={1:'⬆',2:'⬆',3:'⬆',4:'⬆',5:'🏁',6:'🏁',7:'⬆',8:'⬆',9:'↗',10:'➡',11:'↘',12:'↪',13:'↩',14:'↙',15:'⬅',16:'↖',17:'⬆',18:'↗',19:'↖',20:'↗',21:'↖',22:'⬆',23:'↗',24:'↖',25:'⤵',26:'⟳',27:'⟳',28:'⛴',29:'⛴'};
@@ -516,6 +547,7 @@ function startSim(){
 }
 function stopSim(){ if(simTimer){clearInterval(simTimer);simTimer=null;} }
 $('sim').onclick=()=>{ simTimer?stopSim():startSim(); };
+$('simstart').onclick=()=>startSim();
 
 // ---------- offline maps: download the visible area ----------
 const lon2x=(lon,z)=>Math.floor((lon+180)/360*2**z);
