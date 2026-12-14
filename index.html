@@ -116,6 +116,7 @@ button.red{background:var(--red)}
 
 <div id="fabs">
   <button id="recenter" title="Recenter">🎯</button>
+  <button id="viewbtn" title="Change view">🧭</button>
   <button id="trafficbtn" title="Live traffic">🚦</button>
   <button id="mute" title="Voice">🔊</button>
   <button id="sim" title="Simulate drive">▶</button>
@@ -513,10 +514,19 @@ function onPosition(p){
   if(p.heading!=null) carMarker.setRotation(p.heading);
   if(navigating){
     updateNav();
-    if(follow){ const z=(p.speed||0)>22?15.5:(p.speed||0)>10?16.5:17.5;
-      map.easeTo({center:[p.lon,p.lat],bearing:p.heading??map.getBearing(),pitch:55,zoom:z,duration:900,padding:{top:150,bottom:0,left:0,right:0}}); }
+    if(follow) followCam(p);
   }
 }
+// camera views: 3D tilted, 2D heading-up, 2D north-up
+const VIEWS=[{n:'3D view',pitch:55,north:false},{n:'2D view (map turns with you)',pitch:0,north:false},{n:'2D view (north up)',pitch:0,north:true}];
+let viewMode=Math.min(2,store.get('view',0));
+function followCam(p){
+  const v=VIEWS[viewMode], sp=p.speed||0, z=sp>22?15.5:sp>10?16.5:17.5;
+  map.easeTo({center:[p.lon,p.lat],bearing:v.north?0:(p.heading??map.getBearing()),pitch:v.pitch,zoom:v.pitch?z:z-0.7,duration:900,padding:{top:v.pitch?150:60,bottom:0,left:0,right:0}});
+}
+$('viewbtn').onclick=()=>{ viewMode=(viewMode+1)%VIEWS.length; store.set('view',viewMode); toast(VIEWS[viewMode].n);
+  if(!navigating){ map.easeTo({pitch:VIEWS[viewMode].pitch,bearing:0,duration:600}); }
+  else { follow=true; if(pos) followCam(pos); } };
 let lastRaw=null;
 if('geolocation' in navigator){
   navigator.geolocation.watchPosition(g=>{
@@ -530,7 +540,7 @@ if('geolocation' in navigator){
   },e=>toast('GPS: '+e.message,4000),{enableHighAccuracy:true,maximumAge:1000,timeout:15000});
 }
 map.on('dragstart',()=>{ if(navigating) follow=false; });
-$('recenter').onclick=()=>{ follow=true; if(pos) map.easeTo({center:[pos.lon,pos.lat],zoom:16,pitch:navigating?55:0}); };
+$('recenter').onclick=()=>{ follow=true; if(pos) map.easeTo({center:[pos.lon,pos.lat],zoom:16,pitch:navigating?VIEWS[viewMode].pitch:0}); };
 
 // ---------- simulation ----------
 function startSim(){
