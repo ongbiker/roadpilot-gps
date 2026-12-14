@@ -120,6 +120,7 @@ button.red{background:var(--red)}
   <button id="trafficbtn" title="Live traffic">🚦</button>
   <button id="mute" title="Voice">🔊</button>
   <button id="sim" title="Simulate drive">▶</button>
+  <button id="simspeed" title="Simulation speed (km/h)" style="display:none;font-size:14px;font-weight:700">65</button>
 </div>
 
 <div id="routeinfo" class="panel">
@@ -546,16 +547,21 @@ $('recenter').onclick=()=>{ follow=true; if(pos) map.easeTo({center:[pos.lon,pos
 function startSim(){
   if(!route){ toast('Pick a destination first'); return; }
   if(!navigating) startNav();
-  stopSim(); let acc=0; const speed=18;
+  stopSim(); let acc=0;
+  $('simspeed').style.display='block'; $('simspeed').textContent=simKmh;
   simTimer=setInterval(()=>{
+    const speed=simKmh/3.6;           // read each tick so speed changes apply live
     acc+=speed; let i=0; while(i<route.cum.length-2 && route.cum[i+1]<acc) i++;
     const a=route.shape[i], b=route.shape[i+1], seg=route.cum[i+1]-route.cum[i], t=seg?(acc-route.cum[i])/seg:0;
     const lat=a[0]+(b[0]-a[0])*Math.min(1,t), lon=a[1]+(b[1]-a[1])*Math.min(1,t);
     onPosition({lat,lon,speed,heading:bearing(a,b)});
   },1000);
-  toast('Simulating drive at ~65 km/h');
+  toast('Simulating drive at '+simKmh+' km/h – tap the speed button to change');
 }
-function stopSim(){ if(simTimer){clearInterval(simTimer);simTimer=null;} }
+function stopSim(){ if(simTimer){clearInterval(simTimer);simTimer=null;} $('simspeed').style.display='none'; }
+const SIM_SPEEDS=[10,20,30,40,50,65,80,100,120,160];
+let simKmh=SIM_SPEEDS.includes(store.get('simkmh',65))?store.get('simkmh',65):65;
+$('simspeed').onclick=()=>{ simKmh=SIM_SPEEDS[(SIM_SPEEDS.indexOf(simKmh)+1)%SIM_SPEEDS.length]; store.set('simkmh',simKmh); $('simspeed').textContent=simKmh; toast('Simulation speed: '+simKmh+' km/h'); };
 $('sim').onclick=()=>{ simTimer?stopSim():startSim(); };
 $('simstart').onclick=()=>startSim();
 
